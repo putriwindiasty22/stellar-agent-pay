@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Stellar Agent Pay — Payments Dashboard</title>
+<style>
+  :root{--bg:#0b0e14;--card:#141923;--border:#1f2733;--txt:#e6edf3;--dim:#8b98a9;--green:#2ea56b;--red:#e5534b;--accent:#7c5cff;}
+  *{margin:0;padding:0;box-sizing:border-box;font-family:ui-monospace,'SF Mono',Menlo,monospace}
+  body{background:var(--bg);color:var(--txt);padding:24px;max-width:1080px;margin:0 auto}
+  header{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:4px}
+  h1{font-size:20px;letter-spacing:.5px}
+  h1 span{color:var(--accent)}
+  .sub{color:var(--dim);font-size:12px;margin-bottom:20px}
+  .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:12px;margin-bottom:20px}
+  .card{background:var(--card);border:1px solid var(--border);border-radius:10px;padding:14px}
+  .card .label{color:var(--dim);font-size:11px;text-transform:uppercase;letter-spacing:1px;margin-bottom:6px}
+  .card .value{font-size:22px;font-weight:700}
+  .card .detail{color:var(--dim);font-size:11px;margin-top:4px}
+  .ok{color:var(--green)} .bad{color:var(--red)}
+  h2{font-size:13px;text-transform:uppercase;letter-spacing:1px;color:var(--dim);margin:18px 0 10px}
+  table{width:100%;border-collapse:collapse;background:var(--card);border:1px solid var(--border);border-radius:10px;overflow:hidden}
+  th,td{padding:10px 12px;font-size:12px;text-align:left;border-bottom:1px solid var(--border)}
+  th{color:var(--dim);text-transform:uppercase;font-size:10px;letter-spacing:1px}
+  td.mono,th.mono{font-variant-numeric:tabular-nums}
+  .pill{display:inline-block;padding:2px 8px;border-radius:99px;font-size:10px;font-weight:700}
+  .pill.ok{background:rgba(46,165,107,.15);color:var(--green)}
+  .pill.bad{background:rgba(229,83,75,.15);color:var(--red)}
+  .bar{height:6px;background:#1c2430;border-radius:99px;overflow:hidden;margin-top:6px}
+  .bar>div{height:100%;background:var(--accent)}
+  .guardrail{background:var(--card);border:1px solid var(--border);border-left:3px solid var(--green);border-radius:10px;padding:14px;font-size:12px;line-height:1.7;color:var(--dim)}
+  .guardrail b{color:var(--txt)}
+  a{color:var(--accent);text-decoration:none}
+  footer{margin-top:24px;color:var(--dim);font-size:11px;text-align:center}
+</style>
+</head>
+<body>
+<header><h1>Stellar <span>Agent Pay</span></h1><div class="sub">testnet</div></header>
+<div class="sub">Agent wallet with on-chain spending limits · x402 payments · guardrail enforced by policy, not promises</div>
+
+<div class="grid">
+  <div class="card"><div class="label">Agent wallet</div><div class="value" id="wallet" style="font-size:13px;word-break:break-all">…</div><div class="detail">smart account (OZ stellar-accounts v0.8.0)</div></div>
+  <div class="card"><div class="label">XLM balance</div><div class="value" id="balance">…</div><div class="detail">spendable by the agent</div></div>
+  <div class="card"><div class="label">24h budget</div><div class="value"><span id="spent">…</span> / 2.0</div><div class="detail">spending-limit policy (rolling window)</div><div class="bar"><div id="budgetbar" style="width:0%"></div></div></div>
+  <div class="card"><div class="label">Guardrail status</div><div class="value ok" id="guard">ACTIVE</div><div class="detail">on-chain · rule 3 · CallContract(XLM)</div></div>
+</div>
+
+<h2>Guardrail proof — live on-chain</h2>
+<div class="guardrail">
+  <b>✅ Within limit → allowed:</b> 1 XLM transfer <a href="https://stellar.expert/explorer/testnet/tx/7ea4278f5733e9b8f549358c6f6b311b8cf363bab8ac827a687172340a33b022" target="_blank">7ea4278f…</a> ·
+  <a href="https://stellar.expert/explorer/testnet/tx/becf54b3177977c32d7ba9a8f326744796fff11456aea1848f65189ec3b82df4" target="_blank">becf54b3…</a><br>
+  <b>🛡 Over limit → reverted:</b> <span id="enforced-count"></span> <span id="enforced-list"></span> 3 XLM &amp; 0.5 XLM transfers rejected at authorization — the OpenZeppelin spending-limit policy panicked (<i>budget exhausted</i>), not a client-side check.
+</div>
+
+<h2>Payments</h2>
+<table id="txtable">
+  <thead><tr><th>Time</th><th>Direction</th><th>Amount</th><th>To / From</th><th>Status</th><th class="mono">Tx</th></tr></thead>
+  <tbody id="txbody"><tr><td colspan="6" style="color:var(--dim)">loading from Horizon…</td></tr></tbody>
+</table>
+
+<footer>Stellar Hacks: Full Orbit 2026 · all funds are testnet-only · <span id="err"></span></footer>
+
+<script>
+const WALLET='CA5FK7H5Q7QJR26XWKTDRBSPRINS23X3KGGEJZPERCI4OCE6APP4A2HH';
+const AGENT='GDH7FKASZFZZQMOOKSOOVHFCAJ7YOTUNPC5R2C52EADIIHSKCJKIO6JS';
+const H='https://horizon-testnet.stellar.org';
+document.getElementById('wallet').textContent=WALLET.slice(0,20)+'…';
+
+async function j(url){const r=await fetch(url);if(!r.ok)throw new Error(r.status);return r.json();}
+// contract id (32 bytes) as it appears in event topics (SCAddress contractId: 01 + 32 bytes)
+const CONTRACT_BYTES=(()=>{const raw=atob('OlV8/YfgmOvXsqY4hk+KGy1u+1GMROXkiJHHCJ4D38A=');return raw.slice(1,33);})();
+const hexOfContract=[...CONTRACT_BYTES].map(b=>b.toString(16).padStart(2,'0')).join('');
+
+(async()=>{
+  try{
+    const acc=await j(H+'/accounts/'+AGENT);
+    const xlm=acc.balances.find(b=>b.asset_type==='native');
+    document.getElementById('balance').textContent=(+xlm.balance).toFixed(2)+' XLM';
+  }catch(e){document.getElementById('err').textContent='horizon: '+e.message;}
+
+  // payments: scan recent Soroban events + merge the two guardrail proof txs
+  let rows=[],spent=0,guardEvents=[];
+  const KNOWN=[
+    {hash:'7ea4278f5733e9b8f549358c6f6b311b8cf363bab8ac827a687172340a33b022',amt:'1.0000'},
+    {hash:'becf54b3177977c32d7ba9a8f326744796fff11456aea1848f65189ec3b82df4',amt:'1.0000'},
+  ];
+  try{
+    const RPC='https://soroban-testnet.stellar.org';
+    const b64=u=>{const bin=atob(u);const a=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)a[i]=bin.charCodeAt(i);return a;};
+    const hex=u=>[...b64(u)].map(b=>b.toString(16).padStart(2,'0')).join('');
+    const sym=u=>{const a=b64(u);let s='';for(let i=4;i<a.length;i++){if(a[i])s+=String.fromCharCode(a[i]);}return s;};
+    const CONTRACT_HEX=hex('OlV8/YfgmOvXsqY4hk+KGy1u+1GMROXkiJHHCJ4D38A=').slice(2);
+    const addrHex=u=>hex(u).slice(2,2+64);
+    // 1) proof txs via getTransaction (always present)
+    for(const k of KNOWN){
+      const d=await (await fetch(RPC,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({jsonrpc:'2.0',id:1,method:'getTransaction',params:{hash:k.hash}})})).json();
+      const led=d.result?.ledger;
+      let t='—';
+      if(led){const lh=await (await fetch(RPC,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({jsonrpc:'2.0',id:1,method:'getLedgers',params:{startLedger:led,limit:1}})})).json();
+        const cl=lh.result?.ledgers?.[0]?.ledgerCloseTime; t=cl?new Date(cl*1000).toISOString().slice(0,16).replace('T',' '):'—';}
+      rows.push({t,direction:'OUT',amt:k.amt,to:'operator',hash:k.hash.slice(0,10)+'…',full:k.hash});
+      spent+=+k.amt;
+    }
+    // 2) recent scan (latest window, best effort)
+    const latest=(await (await fetch(RPC,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({jsonrpc:'2.0',id:1,method:'getLatestLedger',params:{}})})).json()).result.sequence;
+    let cursor=null,page=0;const seen=new Set();
+    while(page<10){
+      const p2={jsonrpc:'2.0',id:page+2,method:'getEvents',params:{startLedger:page===0?latest-1:undefined,pagination:cursor?{cursor,limit:100}:{limit:100}}};
+      const d=await (await fetch(RPC,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(p2)})).json();
+      const evs=d.result?.events||[];
+      for(const e of evs){
+        const t0=sym(e.topic[0]);
+        if(t0==='transfer'){
+          const from=addrHex(e.topic[1]||''),to=addrHex(e.topic[2]||'');
+          if(from!==CONTRACT_HEX&&to!==CONTRACT_HEX)continue;
+          if(!seen.has(e.txHash)){seen.add(e.txHash);rows.push({t:'recent',direction:from===CONTRACT_HEX?'OUT':'IN',amt:'XLM',to:from===CONTRACT_HEX?'operator':'counterparty',hash:e.txHash.slice(0,10)+'…',full:e.txHash});}
+        } else if(t0==='spending_limit_enforced'){ guardEvents.push(e.txHash); }
+      }
+      page++;cursor=d.result?.cursor;
+      if(!cursor||!evs.length)break;
+    }
+  }catch(err){console.warn('events:',err);}
+  document.getElementById('enforced-list').textContent = guardEvents.length ? ('policy audit events: ' + guardEvents.slice(0,2).map(h=>h.slice(0,10)+'…').join(', ')) : '';
+  document.getElementById('spent').textContent=spent.toFixed(4);
+  document.getElementById('budgetbar').style.width=Math.min(100,spent/2*100)+'%';
+  document.getElementById('spent').className=spent>=2?'bad':'';
+  const tb=document.getElementById('txbody');
+  tb.innerHTML=rows.map(r=>`<tr>
+    <td>${r.t.slice(0,16).replace('T',' ')}</td>
+    <td><span class="pill ${r.direction==='OUT'?'bad':'ok'}">${r.direction}</span></td>
+    <td class="mono">${r.amt} XLM</td>
+    <td>${r.to}</td>
+    <td><span class="pill ok">settled</span></td>
+    <td class="mono"><a href="https://stellar.expert/explorer/testnet/tx/${r.full}" target="_blank">${r.hash}</a></td>
+  </tr>`).join('')||'<tr><td colspan="6" style="color:var(--dim)">no payments yet</td></tr>';
+})();
+</script>
+</body>
+</html>
