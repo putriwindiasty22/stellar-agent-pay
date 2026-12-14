@@ -15,10 +15,14 @@ export async function signAdminAuthEntry(entry, signer, opts) {
   const expiration = opts.expiration ?? existingExpiration;
   if (!expiration) throw new Error('expiration required');
   const authPayload = readAuthPayload(credentials.signature);
+  // sanitize: always rebuild the signer set — parsed payload signers may hold
+  // raw ScVal shapes (entries built by the bindings client); we re-add ours.
+  authPayload.signers = new Map();
   const { authDigest } = computeEntryAuthDigest(opts.networkPassphrase, signed, expiration, opts.contextRuleIds, opts.authDigestScheme);
   const sigBytes = await signer.signAuthDigest(authDigest);
   upsertAuthPayloadSigner(authPayload, signer.signer, toCompatBuffer(sigBytes));
   authPayload.context_rule_ids = [...opts.contextRuleIds];
+  if (process.env.DEBUG_AUTH) console.log('payload signers before write:', [...authPayload.signers.keys()].map(s=>JSON.stringify(s)));
   signed = withUpdatedAddressCredentials(signed, {
     signatureExpirationLedger: expiration,
     signature: writeAuthPayload(authPayload),
