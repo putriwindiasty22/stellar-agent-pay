@@ -23,3 +23,6 @@ npm install
 node poc-x402.mjs   # needs Node 22+
 ```
 Wallets are testnet-only and funded via friendbot. No real funds involved.
+
+## Status (15 Des)
+- x402 E2E GREEN: server-demo.mjs (resource + facilitator) + client-demo.mjs; settle tx 80e311ecd620dcb7e448329e190ffcbaf73712415123e991bcf21d6fce72a991
