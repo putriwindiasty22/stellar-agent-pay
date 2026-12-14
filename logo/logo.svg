@@ -1,0 +1,51 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#12101d"/>
+      <stop offset="1" stop-color="#1c1730"/>
+    </linearGradient>
+    <linearGradient id="shield" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#8f6cff"/>
+      <stop offset="1" stop-color="#5a3fd6"/>
+    </linearGradient>
+    <linearGradient id="rocket" x1="0" y1="1" x2="1" y2="0">
+      <stop offset="0" stop-color="#e9e5ff"/>
+      <stop offset="1" stop-color="#b9a7ff"/>
+    </linearGradient>
+    <filter id="glow" x="-40%" y="-40%" width="180%" height="180%">
+      <feGaussianBlur stdDeviation="14" result="b"/>
+      <feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+  </defs>
+
+  <rect width="1024" height="1024" rx="220" fill="url(#bg)"/>
+  <!-- subtle grid dots -->
+  <g fill="#2c2545">
+    <circle cx="120" cy="130" r="4"/><circle cx="200" cy="130" r="4"/><circle cx="280" cy="130" r="4"/>
+    <circle cx="120" cy="210" r="4"/><circle cx="200" cy="210" r="4"/><circle cx="280" cy="210" r="4"/>
+    <circle cx="120" cy="820" r="4"/><circle cx="200" cy="880" r="4"/><circle cx="840" cy="840" r="4"/>
+    <circle cx="900" cy="760" r="4"/><circle cx="910" cy="160" r="4"/><circle cx="830" cy="120" r="4"/>
+  </g>
+
+  <!-- orbit ring (Stellar-like) around shield -->
+  <g filter="url(#glow)">
+    <ellipse cx="512" cy="512" rx="330" ry="120" transform="rotate(-24 512 512)" fill="none" stroke="#7c5cff" stroke-width="10" opacity="0.85"/>
+    <ellipse cx="512" cy="512" rx="330" ry="120" transform="rotate(36 512 512)" fill="none" stroke="#9d85ff" stroke-width="7" opacity="0.5"/>
+    <circle cx="760" cy="392" r="17" fill="#cfc2ff"/>
+    <circle cx="262" cy="640" r="12" fill="#8f78ff"/>
+  </g>
+
+  <!-- shield -->
+  <g filter="url(#glow)">
+    <path d="M512 250 L700 320 V520 C700 650 620 740 512 790 C404 740 324 650 324 520 V320 Z"
+          fill="url(#shield)" stroke="#c9baff" stroke-width="8"/>
+    <!-- checkmark limit / keyhole-ish spend gauge -->
+    <path d="M430 520 L490 585 L610 425" fill="none" stroke="#ffffff" stroke-width="34" stroke-linecap="round" stroke-linejoin="round"/>
+    <!-- dashed limit bar inside shield -->
+    <line x1="420" y1="650" x2="604" y2="650" stroke="#ffffff" stroke-width="12" stroke-dasharray="30 18" opacity="0.7" stroke-linecap="round"/>
+  </g>
+
+  <!-- wordmark -->
+  <text x="512" y="905" text-anchor="middle" font-family="monospace" font-size="72" font-weight="bold" fill="#e8e3ff">Stellar Agent Pay</text>
+  <text x="512" y="960" text-anchor="middle" font-family="monospace" font-size="34" fill="#9a8fd8">x402 · on-chain guardrails</text>
+</svg>
